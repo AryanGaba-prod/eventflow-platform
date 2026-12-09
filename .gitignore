@@ -4,3 +4,4 @@ dist/
 server/uploads/*
 !server/uploads/.gitkeep
 .DS_Store
+adjustments.txt
