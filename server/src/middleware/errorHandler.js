@@ -12,11 +12,11 @@ export const errorHandler = (err, _req, res, _next) => {
   // Zod validation error
   if (err.name === 'ZodError') {
     statusCode = 400;
-    message = 'Validation failed';
     errors = err.issues.map((issue) => ({
       field: issue.path.join('.'),
       message: issue.message,
     }));
+    message = errors[0]?.message || 'Validation failed';
   }
 
   // Mongoose duplicate key error
