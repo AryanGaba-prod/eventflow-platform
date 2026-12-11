@@ -10,7 +10,6 @@ import { sendRegistrationEmail } from '../utils/email.js';
 const escapeCsvCell = (value) => {
   if (value === null || value === undefined) return '""';
   let str = Array.isArray(value) ? value.join('; ') : String(value);
-  // Prevent CSV formula injection
   if (/^[=+\-@]/.test(str)) str = `'${str}`;
   return `"${str.replace(/"/g, '""')}"`;
 };

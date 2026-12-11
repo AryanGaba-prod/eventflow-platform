@@ -1,26 +1,4 @@
-import nodemailer from 'nodemailer';
 import { uploadToCloudinary } from '../config/cloudinary.js';
-
-let cachedTransporter = null;
-
-const getTransporter = () => {
-  if (cachedTransporter) return cachedTransporter;
-
-  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-    console.warn('SMTP_USER / SMTP_PASS not set. Skipping email delivery.');
-    return null;
-  }
-
-  cachedTransporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
-  });
-
-  return cachedTransporter;
-};
 
 export const sendRegistrationEmail = async ({
   to,
@@ -31,8 +9,13 @@ export const sendRegistrationEmail = async ({
   qrCodeDataUrl,
 }) => {
   try {
-    const transporter = getTransporter();
-    if (!transporter) return false;
+    const apiKey = process.env.SMTP_PASS;
+    const senderEmail = process.env.EMAIL_FROM;
+
+    if (!apiKey || !senderEmail) {
+      console.warn('BREVO_API_KEY / EMAIL_FROM not set. Skipping email delivery.');
+      return false;
+    }
 
     const eventDate = new Date(event.date).toLocaleDateString('en-IN', {
       weekday: 'long',
@@ -42,13 +25,13 @@ export const sendRegistrationEmail = async ({
     });
 
     let qrImgSrc = '';
-    const attachments = [];
+    const attachment = [];
 
     if (qrCodeDataUrl) {
       const base64Data = qrCodeDataUrl.replace(/^data:image\/png;base64,/, '');
       const qrBuffer = Buffer.from(base64Data, 'base64');
 
-      // Upload QR to Cloudinary so every email client (Gmail, Mailinator, Outlook) renders it
+      // Upload QR to Cloudinary so every email client renders it cleanly
       try {
         const uploaded = await uploadToCloudinary(qrBuffer, {
           folder: 'eventflow/ticket-qrs',
@@ -56,28 +39,18 @@ export const sendRegistrationEmail = async ({
         });
         qrImgSrc = uploaded.secure_url;
       } catch (uploadErr) {
-        console.warn('Cloudinary QR upload failed, falling back to inline CID:', uploadErr.message);
-        qrImgSrc = 'cid:ticketqr@eventflow.app';
-        attachments.push({
-          filename: `${registrationId}-ticket-qr.png`,
-          content: qrBuffer,
-          contentType: 'image/png',
-          contentDisposition: 'inline',
-          cid: 'ticketqr@eventflow.app',
-        });
+        console.warn('Cloudinary QR upload failed, falling back to data URL:', uploadErr.message);
+        qrImgSrc = qrCodeDataUrl;
       }
 
-      // Also attach as a downloadable PNG file when hosted on Cloudinary
-      if (qrImgSrc.startsWith('https://')) {
-        attachments.push({
-          filename: `${registrationId}-ticket-qr.png`,
-          content: qrBuffer,
-          contentType: 'image/png',
-        });
-      }
+      // Attach as a downloadable PNG file (Brevo expects base64 string)
+      attachment.push({
+        name: `${registrationId}-ticket-qr.png`,
+        content: base64Data,
+      });
     }
 
-    const html = `
+    const htmlContent = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1f2937;">
         <div style="background: #4f46e5; padding: 24px; border-radius: 12px 12px 0 0; color: #ffffff;">
           <h2 style="margin: 0;">Registration Confirmed</h2>
@@ -106,13 +79,34 @@ export const sendRegistrationEmail = async ({
       </div>
     `;
 
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM || process.env.SMTP_USER,
-      to,
+    const payload = {
+      sender: {
+        name: 'EventFlow',
+        email: senderEmail.replace(/^"|"$/g, ''),
+      },
+      to: [{ email: to, name: participantName }],
       subject: `Ticket Confirmed: ${event.title} (${registrationId})`,
-      html,
-      attachments,
+      htmlContent,
+    };
+
+    if (attachment.length > 0) {
+      payload.attachment = attachment;
+    }
+
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        'api-key': apiKey,
+      },
+      body: JSON.stringify(payload),
     });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Brevo API error (${response.status}): ${errorText}`);
+    }
 
     return true;
   } catch (err) {
