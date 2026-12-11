@@ -4,6 +4,8 @@ EventFlow is a full-stack web application where organizations can sign up, creat
 
 - **Live Frontend (Vercel):** [https://eventflow-platform-red.vercel.app](https://eventflow-platform-red.vercel.app)
 - **Live Backend API (Render):** [https://eventflow-platform-8mmz.onrender.com](https://eventflow-platform-8mmz.onrender.com)
+- **Demo Video (5-Min Walkthrough):** [Watch on YouTube](https://youtu.be/q2iDMmkrRPk?si=okaHSeDj3wtV21hC) *(Unlisted)*
+
 
 > **Note on Cold Starts:** The backend is hosted on Render's free tier, which spins down after 15 minutes of inactivity. The first API request after an idle period may take ~45–60 seconds to wake up.
 
